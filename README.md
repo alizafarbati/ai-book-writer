@@ -119,7 +119,7 @@ upstream and now returns 404 on generate — hence the current GA default.
 ```
 ai-book-writer/
 ├── book.py                      # Entire application (GUI + generation + PDF)
-├── requirements.txt             # google-generativeai, reportlab
+├── requirements.txt             # google-genai, reportlab
 ├── yara_rules/default_rules.yar # Standalone YARA ruleset (not imported by book.py)
 ├── SECURITY.md
 ├── CONTRIBUTING.md  (in .github/)
@@ -131,9 +131,10 @@ ai-book-writer/
 
 | Symptom | Cause / Fix |
 |:--------|:------------|
-| `ModuleNotFoundError: google.generativeai` | Activate the venv and run `pip install -r requirements.txt` |
-| `404 model not found` on generate | `gemini-1.5-flash-latest` has been retired upstream. Change the model id in `_get_model()` to a model your key can access |
-| Deprecation notice on import | `google-generativeai` is end-of-life upstream (superseded by `google-genai`). The app still runs; migrating is a separate change |
+| `ModuleNotFoundError: google.genai` | Activate the venv and run `pip install -r requirements.txt` (installs `google-genai>=3.9.0`) |
+| `404 model not found` on generate | The id in `DEFAULT_MODEL` is not available to your key. Set `BOOKWRITER_MODEL=<model-id>` or edit the constant; `gemini-1.5-flash-latest` is retired upstream |
+| `429 RESOURCE_EXHAUSTED` | The key hit its rate/quota limit. The app surfaces the SDK error per page — wait or use a key with quota |
+| `RuntimeError: Gemini returned no text content` | The response was blocked or truncated (`finish_reason=SAFETY` / `MAX_TOKENS`). Adjust the prompt and regenerate that page |
 | `API Error: Couldn't configure the Gemini API` | Key is empty or malformed — re-paste it |
 | PDF is empty after export | The editor must contain `--- PAGE n ---` separators; regenerate rather than clearing the pane |
 | UI freezes or misbehaves mid-generation | Tkinter widgets are read from the worker thread during validation and prompt building. Keep the window focused and avoid interacting with controls while a run is in progress |
