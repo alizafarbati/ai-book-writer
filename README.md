@@ -121,8 +121,6 @@ ai-book-writer/
 ├── book.py                      # Entire application (GUI + generation + PDF)
 ├── requirements.txt             # google-generativeai, reportlab
 ├── yara_rules/default_rules.yar # Standalone YARA ruleset (not imported by book.py)
-├── zshield_baseline.db          # Bundled artifact (not imported by book.py)
-├── zshield_v3_sentinel.db       # Bundled artifact (not imported by book.py)
 ├── SECURITY.md
 ├── CONTRIBUTING.md  (in .github/)
 ├── .github/workflows/cross-platform-ci.yml
@@ -144,9 +142,13 @@ ai-book-writer/
 ## Notes on bundled artifacts
 
 `yara_rules/default_rules.yar` is a valid ruleset (two rules: suspicious-process keywords and
-ransomware-note filenames) but **nothing in `book.py` loads it**, and the two `zshield_*.db`
-files are not read by any code in this repository. They are inert files — documentation
-describes them as such rather than claiming a feature that does not exist.
+ransomware-note filenames) but **nothing in `book.py` loads it**. It is inert — documentation
+describes it as such rather than claiming a feature that does not exist.
+
+Two SQLite databases (`zshield_baseline.db`, `zshield_v3_sentinel.db`) were previously tracked
+here. Nothing in this repository ever read them — they are `file_baseline`/`firewall_rules`
+scratch DBs from an unrelated project — so they were removed rather than left to imply a
+feature that does not exist.
 
 ## Security
 
