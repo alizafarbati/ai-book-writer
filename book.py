@@ -1,16 +1,57 @@
 import tkinter as tk
 from tkinter import ttk, scrolledtext, simpledialog, messagebox, filedialog
-import google.generativeai as genai
+from google import genai
 from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 import threading
+import os
 import re
 
 # Z-BOT: Hard limits to prevent runaway costs and API abuse.
 MAX_PAGES = 50
 COST_PER_PAGE_ESTIMATE = 0.001  # Rough USD estimate per page (Gemini API)
+
+# Model id used for generation. Override with BOOKWRITER_MODEL when your key
+# exposes a different id. The pre-migration hard-coded `gemini-1.5-flash-latest`
+# was retired upstream (404 on generate), so this lands on a current GA model.
+DEFAULT_MODEL = os.environ.get("BOOKWRITER_MODEL", "gemini-2.5-flash")
+
+
+class _GeminiModel:
+    """Adapter preserving the legacy `model.generate_content(prompt)` call shape.
+
+    `google-generativeai` configured the SDK globally (genai.configure) and returned a
+    bound GenerativeModel. `google-genai` is client-scoped, so the client and model id
+    are carried together here and the two call sites in BookWriterApp stay unchanged.
+    """
+
+    def __init__(self, client, model_name):
+        self._client = client
+        self._model_name = model_name
+
+    def generate_content(self, prompt):
+        response = self._client.models.generate_content(
+            model=self._model_name,
+            contents=prompt,
+        )
+        try:
+            text = response.text
+        except (ValueError, AttributeError):
+            text = None
+        if not text:
+            finish_reason = None
+            try:
+                finish_reason = response.candidates[0].finish_reason
+            except (AttributeError, IndexError, TypeError):
+                pass
+            raise RuntimeError(
+                f"Gemini returned no text content "
+                f"(finish_reason={finish_reason}, model={self._model_name})."
+            )
+        return response
+
 
 # Z-BOT: Main application class. This holds all the goddamn windows and logic.
 class BookWriterApp:
@@ -154,13 +195,16 @@ class BookWriterApp:
         return True, num_pages
 
     def _get_model(self):
-        api_key = self.api_key_entry.get()
+        api_key = self.api_key_entry.get().strip()
         if not api_key:
             messagebox.showerror("Error", "API Key is fucking mandatory.")
             return None
         try:
-            genai.configure(api_key=api_key)
-            return genai.GenerativeModel('gemini-1.5-flash-latest')
+            # google-genai is client-scoped and validates lazily: a bad key surfaces
+            # on the first generate_content call, which the callers already handle
+            # with the same error dialog they used for configure() failures.
+            client = genai.Client(api_key=api_key)
+            return _GeminiModel(client, DEFAULT_MODEL)
         except Exception as e:
             messagebox.showerror("API Error", f"Couldn't configure the Gemini API. Check your key. Error: {e}")
             return None

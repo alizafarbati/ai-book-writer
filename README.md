@@ -81,8 +81,13 @@ book.py
 │   │                        Renders pages into the ScrolledText editor
 │   └── save_as_pdf()        Parses [CHAPTER]/[HEADING] markers → ReportLab story
 ├── _validate_generation_inputs()  Bounds checks + cost confirmation
-└── _get_model()             genai.configure(api_key=…) → GenerativeModel
+└── _get_model()             genai.Client(api_key=…) → _GeminiModel adapter
 ```
+
+**SDK.** Generation uses the supported `google-genai` SDK (`from google import genai`).
+`_get_model()` builds a client-scoped `genai.Client` and wraps it in a small
+`_GeminiModel` adapter that keeps the `model.generate_content(prompt)` call shape the
+generation loop expects.
 
 **Generation loop.** For page *N*, the prompt contains the book title, genre, style, plot
 points, the last ~200 characters of page *N-1*, and the heading instruction. The response
@@ -97,15 +102,17 @@ main loop through `_ui()` (`root.after(0, …)`).
 
 ## Configuration
 
-There is no configuration file and no environment-variable support: the API key is read
-from the GUI entry widget only. Limits are module constants at the top of `book.py`:
+There is no configuration file: the API key is read from the GUI entry widget only. Limits and
+the model id are module constants at the top of `book.py`:
 
 | Constant | Default | Meaning |
 |:---------|--------:|:--------|
 | `MAX_PAGES` | `50` | Hard cap on pages per book; also bounds the spinboxes |
 | `COST_PER_PAGE_ESTIMATE` | `0.001` | USD per page used for the pre-flight cost dialog |
+| `DEFAULT_MODEL` | `gemini-2.5-flash` | Model id sent to `generate_content`; override with the `BOOKWRITER_MODEL` environment variable |
 
-The model is fixed in `_get_model()` (`gemini-1.5-flash-latest`).
+`gemini-1.5-flash-latest`, the id hard-coded before the `google-genai` migration, was retired
+upstream and now returns 404 on generate — hence the current GA default.
 
 ## Project Structure
 
