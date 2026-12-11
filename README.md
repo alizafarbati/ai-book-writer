@@ -81,8 +81,13 @@ book.py
 │   │                        Renders pages into the ScrolledText editor
 │   └── save_as_pdf()        Parses [CHAPTER]/[HEADING] markers → ReportLab story
 ├── _validate_generation_inputs()  Bounds checks + cost confirmation
-└── _get_model()             genai.configure(api_key=…) → GenerativeModel
+└── _get_model()             genai.Client(api_key=…) → _GeminiModel adapter
 ```
+
+**SDK.** Generation uses the supported `google-genai` SDK (`from google import genai`).
+`_get_model()` builds a client-scoped `genai.Client` and wraps it in a small
+`_GeminiModel` adapter that keeps the `model.generate_content(prompt)` call shape the
+generation loop expects.
 
 **Generation loop.** For page *N*, the prompt contains the book title, genre, style, plot
 points, the last ~200 characters of page *N-1*, and the heading instruction. The response
@@ -97,25 +102,25 @@ main loop through `_ui()` (`root.after(0, …)`).
 
 ## Configuration
 
-There is no configuration file and no environment-variable support: the API key is read
-from the GUI entry widget only. Limits are module constants at the top of `book.py`:
+There is no configuration file: the API key is read from the GUI entry widget only. Limits and
+the model id are module constants at the top of `book.py`:
 
 | Constant | Default | Meaning |
 |:---------|--------:|:--------|
 | `MAX_PAGES` | `50` | Hard cap on pages per book; also bounds the spinboxes |
 | `COST_PER_PAGE_ESTIMATE` | `0.001` | USD per page used for the pre-flight cost dialog |
+| `DEFAULT_MODEL` | `gemini-2.5-flash` | Model id sent to `generate_content`; override with the `BOOKWRITER_MODEL` environment variable |
 
-The model is fixed in `_get_model()` (`gemini-1.5-flash-latest`).
+`gemini-1.5-flash-latest`, the id hard-coded before the `google-genai` migration, was retired
+upstream and now returns 404 on generate — hence the current GA default.
 
 ## Project Structure
 
 ```
 ai-book-writer/
 ├── book.py                      # Entire application (GUI + generation + PDF)
-├── requirements.txt             # google-generativeai, reportlab
+├── requirements.txt             # google-genai, reportlab
 ├── yara_rules/default_rules.yar # Standalone YARA ruleset (not imported by book.py)
-├── zshield_baseline.db          # Bundled artifact (not imported by book.py)
-├── zshield_v3_sentinel.db       # Bundled artifact (not imported by book.py)
 ├── SECURITY.md
 ├── CONTRIBUTING.md  (in .github/)
 ├── .github/workflows/cross-platform-ci.yml
@@ -126,9 +131,10 @@ ai-book-writer/
 
 | Symptom | Cause / Fix |
 |:--------|:------------|
-| `ModuleNotFoundError: google.generativeai` | Activate the venv and run `pip install -r requirements.txt` |
-| `404 model not found` on generate | `gemini-1.5-flash-latest` has been retired upstream. Change the model id in `_get_model()` to a model your key can access |
-| Deprecation notice on import | `google-generativeai` is end-of-life upstream (superseded by `google-genai`). The app still runs; migrating is a separate change |
+| `ModuleNotFoundError: google.genai` | Activate the venv and run `pip install -r requirements.txt` (installs `google-genai>=3.9.0`) |
+| `404 model not found` on generate | The id in `DEFAULT_MODEL` is not available to your key. Set `BOOKWRITER_MODEL=<model-id>` or edit the constant; `gemini-1.5-flash-latest` is retired upstream |
+| `429 RESOURCE_EXHAUSTED` | The key hit its rate/quota limit. The app surfaces the SDK error per page — wait or use a key with quota |
+| `RuntimeError: Gemini returned no text content` | The response was blocked or truncated (`finish_reason=SAFETY` / `MAX_TOKENS`). Adjust the prompt and regenerate that page |
 | `API Error: Couldn't configure the Gemini API` | Key is empty or malformed — re-paste it |
 | PDF is empty after export | The editor must contain `--- PAGE n ---` separators; regenerate rather than clearing the pane |
 | UI freezes or misbehaves mid-generation | Tkinter widgets are read from the worker thread during validation and prompt building. Keep the window focused and avoid interacting with controls while a run is in progress |
@@ -137,9 +143,13 @@ ai-book-writer/
 ## Notes on bundled artifacts
 
 `yara_rules/default_rules.yar` is a valid ruleset (two rules: suspicious-process keywords and
-ransomware-note filenames) but **nothing in `book.py` loads it**, and the two `zshield_*.db`
-files are not read by any code in this repository. They are inert files — documentation
-describes them as such rather than claiming a feature that does not exist.
+ransomware-note filenames) but **nothing in `book.py` loads it**. It is inert — documentation
+describes it as such rather than claiming a feature that does not exist.
+
+Two SQLite databases (`zshield_baseline.db`, `zshield_v3_sentinel.db`) were previously tracked
+here. Nothing in this repository ever read them — they are `file_baseline`/`firewall_rules`
+scratch DBs from an unrelated project — so they were removed rather than left to imply a
+feature that does not exist.
 
 ## Security
 
